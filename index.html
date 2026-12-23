@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Class Result Book</title>
+<meta name="claude:search" content="A result and report card app for teachers. Enter pupils and subject scores to get totals, positions, a broadsheet and printable report cards. It looks like a plain school register.">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#14233b;--line:#b9c6da;--accent:#1d4e9e;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1726;--card:#182338;--ink:#e8eefb;--line:#3a4a68;--accent:#8db4ff;--on:#0f1726}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1726;--card:#182338;--ink:#e8eefb;--line:#3a4a68;--accent:#8db4ff;--on:#0f1726}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:14px}h1{font:700 26px Georgia,serif;margin:4px 0 12px;border-bottom:4px double var(--accent)}
+nav{display:flex;gap:6px;flex-wrap:wrap}button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:8px}
+button[aria-pressed=true]{background:var(--accent);color:var(--on)}input,select,textarea{width:100%}label{display:block;margin-top:10px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card);margin-top:10px}td,th{border:1px solid var(--line);padding:4px 6px;text-align:center}td.l{text-align:left;white-space:nowrap}td input{width:58px;padding:6px 2px;text-align:center}td.l input{width:100%;min-width:180px;text-align:left}
+.rc{background:var(--card);border:2px solid var(--accent);padding:12px;margin-top:14px}
+@media print{:root{--bg:#fff!important;--card:#fff!important;--ink:#000!important;--line:#666!important;--accent:#000!important}nav,h1,.no{display:none!important}.rc{break-after:page;border-width:1px;font-size:12px}.wrap{overflow:visible}table{font-size:9px}}
+.no [hidden]{display:none}</style><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"></head><body><main><h1>Class Result Book</h1><p class="no"><button id="out" hidden>Sign out</button> <span id="st" role="status"></span></p><nav id="nav"></nav><div id="v"></div></main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyDNkVmM1fKAelQQ9hASIvL_Ig-hPAAf9go",authDomain:"class-result-book-3c3bf.firebaseapp.com",projectId:"class-result-book-3c3bf",storageBucket:"class-result-book-3c3bf.firebasestorage.app",messagingSenderId:"152598962093",appId:"1:152598962093:web:302e57090abd7d6a1c4b24"});
+const auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache()});
+let uid=null,timer=null;
+const OLD="Numeracy,Literacy,Basic Science,PHE,Digital Computer,Agric Science,Home Economics,CCA,Yoruba,Music,Q.R,V.R,CRS,History,Social Studies,Handwriting".split(",");
+const KEY="resultbook",F=[["1st CA",10],["2nd CA",20],["Assign.",10],["Exam",60]];
+const blank=()=>({info:{School:"",Class:"",Term:"",Session:""},pupils:Array(15).fill(""),subjects:[],s:{}});
+let d=blank(),tab="Pupils",sub=0;
+const fix=x=>{if(!Array.isArray(x.subjects))x.subjects=Object.keys(x.s).length?OLD.map((n,id)=>({id,n})):[];return x};
+const list=()=>d.subjects.filter(s=>s.n.trim());
+const say=t=>document.getElementById("st").textContent=t;
+function push(){if(!timer||!uid)return;clearTimeout(timer);timer=null;say(navigator.onLine?"Saving…":"Saved on this phone. It will upload when you are online.");
+setDoc(doc(db,"teachers",uid),{data:JSON.stringify(d)}).then(()=>{if(!timer)say("Saved online")}).catch(()=>say("Not saved online. Copy your records from the Backup tab."))}
+const save=()=>{if(!uid)return;clearTimeout(timer);timer=setTimeout(push,1000)};
+document.addEventListener("visibilitychange",push);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const get=(p,i)=>d.s[p+"-"+i]||["","","",""];
+const sum=a=>a.every(x=>x==="")?"":a.reduce((t,x)=>t+Number(x),0);
+const total=(p,i)=>sum(get(p,i));
+const grade=t=>t===""?"":t>=70?"A":t>=60?"B":t>=50?"C":t>=45?"D":t>=40?"E":"F";
+function fields(p){const o=(d.notes||{})[p]||{},a=k=>`data-note="${p}" data-f="${k}"`;return [["open","Times school opened"],["present","Times present"],["absent","Times absent"]].map(([k,t])=>`<label>${t}<input type="number" min="0" ${a(k)} value="${esc(o[k]||"")}"></label>`).join("")+[["teacher","Class teacher’s comment"],["head","Head teacher’s comment"]].map(([k,t])=>`<label>${t}<textarea rows="2" ${a(k)}>${esc(o[k]||"")}</textarea></label>`).join("")}
+const WHO={teacher:"Class teacher",head:"Head teacher"};
+function sg(w){d.sig=d.sig||{};return d.sig[w]=d.sig[w]||{}}
+function mark(w){const s=sg(w);return s.img?`<img src="${esc(s.img)}" alt="Signature" style="height:44px;max-width:180px;background:#fff;vertical-align:bottom">`:`<span style="display:inline-block;height:28px;font:italic 22px cursive">${esc(s.text||"")}</span>`}
+function signBox(){return `<div class="no">${["teacher","head"].map(w=>`<label>${WHO[w]}: type signature<input data-sg="${w}" data-f="text" value="${esc(sg(w).text||"")}"></label><label>Or upload a signature picture<input type="file" accept="image/*" data-up="${w}"></label>${sg(w).img?`<button data-rm="${w}">Remove picture</button>`:""}<label>Date signed<input data-sg="${w}" data-f="date" value="${esc(sg(w).date||"")}"></label>`).join("")}</div>`}
+function results(){const r=d.pupils.map((n,p)=>{const t=list().map(s=>total(p,s.id)),f=t.filter(x=>x!=="");return{n:n||"Pupil "+(p+1),p,t,g:sum(t),a:f.length?(sum(t)/f.length).toFixed(1):"",c:f.length}});
+r.forEach(x=>x.pos=x.g===""?"":1+r.filter(y=>y.g!==""&&y.g>x.g).length);return r}
+function draw(){
+nav.innerHTML=["Pupils","Scores","Broadsheet","Report cards","Backup"].map(t=>`<button aria-pressed="${t==tab}" data-t="${t}">${t}</button>`).join("");
+let h="";
+if(tab=="Pupils")h=`<label>School logo<input type="file" accept="image/*" id="logo"></label>`+Object.keys(d.info).map(k=>`<label>${k}<input data-info="${k}" value="${esc(d.info[k])}"></label>`).join("")+`<table><tr><th>S/N</th><th>Pupil’s name</th></tr>${d.pupils.map((n,p)=>`<tr><td>${p+1}</td><td class="l"><input data-name="${p}" value="${esc(n)}" aria-label="Pupil ${p+1}"></td></tr>`).join("")}</table><p><button id="add">Add pupil</button></p><table><tr><th>Your subjects</th><th></th></tr>${d.subjects.map((s,i)=>`<tr><td class="l"><input data-sn="${i}" value="${esc(s.n)}" placeholder="Type a subject" aria-label="Subject ${i+1}"></td><td><button data-del="${i}">Remove</button></td></tr>`).join("")}</table><p><button id="adds">Add subject</button></p>`;
+if(tab=="Scores"&&!list().length)h=`<label>Type a subject to start entering CA test, assignment and exam scores<input id="ns" placeholder="Subject name"></label><p><button id="first">Add subject</button></p>`;else if(tab=="Scores"){if(!list().some(s=>s.id==sub))sub=list()[0].id;h=`<label>Subject<select id="sub">${list().map(s=>`<option value="${s.id}" ${s.id==sub?"selected":""}>${esc(s.n)}</option>`).join("")}</select></label><div class="wrap"><table><tr><th>Pupil</th>${F.map(f=>`<th>${f[0]} (${f[1]})</th>`).join("")}<th>Total</th><th>Grade</th></tr>${d.pupils.map((n,p)=>`<tr><td class="l">${esc(n||"Pupil "+(p+1))}</td>${get(p,sub).map((v,k)=>`<td><input type="number" inputmode="decimal" min="0" max="${F[k][1]}" value="${v}" data-p="${p}" data-k="${k}" aria-label="${F[k][0]}"></td>`).join("")}<td id="t${p}">${total(p,sub)}</td><td id="g${p}">${grade(total(p,sub))}</td></tr>`).join("")}</table></div>`}
+const head=`<div style="width:80px;height:80px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;margin-bottom:6px">${d.logo?`<img src="${esc(d.logo)}" alt="School logo" style="max-width:100%;max-height:100%">`:"Logo"}</div><b>${esc(d.info.School||"School name")}</b><br>Class: ${esc(d.info.Class)} &nbsp; Term: ${esc(d.info.Term)} &nbsp; Session: ${esc(d.info.Session)}`;
+const tip=`<p class="no"><button id="print">Print or save as PDF</button></p>`;
+if(tab=="Broadsheet")h=tip+`<p>${head}</p><div class="wrap"><table><tr><th>Pupil</th>${list().map(s=>`<th>${esc(s.n)}</th>`).join("")}<th>Total</th><th>Average</th><th>Position</th></tr>${results().map(x=>`<tr><td class="l">${esc(x.n)}</td>${x.t.map(t=>`<td>${t}</td>`).join("")}<td>${x.g}</td><td>${x.a}</td><td>${x.pos}</td></tr>`).join("")}</table></div>`;
+if(tab=="Report cards"){const r=results().filter(x=>x.c);h=r.length?tip+signBox()+r.map(x=>`<section class="rc">${head}<p><b>${esc(x.n)}</b><br>Total: ${x.g} &nbsp; Average: ${x.a}% &nbsp; Position: ${x.pos} of ${r.length}</p><div class="wrap"><table><tr><th>Subject</th>${F.slice(0,3).map(f=>`<th>${f[0]}</th>`).join("")}<th>Mid term</th><th>Exam</th><th>Total</th><th>Grade</th></tr>${list().map((s,i)=>{const v=get(x.p,s.id);return`<tr><td class="l">${esc(s.n)}</td><td>${v[0]}</td><td>${v[1]}</td><td>${v[2]}</td><td>${sum(v.slice(0,3))}</td><td>${v[3]}</td><td>${x.t[i]}</td><td>${grade(x.t[i])}</td></tr>`}).join("")}</table></div>${fields(x.p)}${["teacher","head"].map(w=>`<p style="margin-top:24px">${WHO[w]}’s signature: <span class="sg-${w}" style="display:inline-block;min-width:160px;border-bottom:1px solid var(--line)">${mark(w)}</span> Date: <span class="dt-${w}">${esc(sg(w).date||"________")}</span></p>`).join("")}</section>`).join(""):"<p>No report cards yet. Enter scores in the Scores tab first.</p>"}
+if(tab=="Backup")h=`<p>Your records are saved to your account. For an extra copy, copy this text and keep it somewhere safe. To restore, paste it here and press Restore.</p><textarea id="bk" rows="8">${esc(JSON.stringify(d))}</textarea><p><button id="res">Restore</button> <span id="msg"></span></p>`;
+v.innerHTML=h}
+document.addEventListener("click",e=>{const b=e.target;if(b.dataset.t){tab=b.dataset.t;draw()}
+if(b.id=="first"){const n=document.getElementById("ns").value.trim();if(n){sub=Date.now();d.subjects.push({id:sub,n});save();draw()}}
+if(b.dataset.rm){delete sg(b.dataset.rm).img;save();draw()}
+if(b.id=="print")print();
+if(b.id=="out"){if(!navigator.onLine){say("Connect to the internet before signing out.");return}push();signOut(auth)}
+if(b.id=="in"||b.id=="new"||b.id=="forgot")login(b.id);
+if(b.id=="adds"){d.subjects.push({id:Date.now(),n:""});save();draw()}
+if(b.dataset.del){const i=+b.dataset.del,s=d.subjects[i];if(b.textContent=="Remove"&&d.pupils.some((_,p)=>total(p,s.id)!=="")){b.textContent="Tap again to delete scores";return}d.pupils.forEach((_,p)=>delete d.s[p+"-"+s.id]);d.subjects.splice(i,1);save();draw()}
+if(b.id=="add"){d.pupils.push("");save();draw()}
+if(b.id=="res"){try{const x=JSON.parse(bk.value);if(!x.info||!Array.isArray(x.pupils)||!x.s)throw 0;d=fix(x);save();msg.textContent="Records restored."}catch(e){msg.textContent="That text isn’t a complete backup. Paste all of it."}}});
+document.addEventListener("input",e=>{const t=e.target,q=t.dataset;
+if(q.info)d.info[q.info]=t.value;
+if(q.sn)d.subjects[q.sn].n=t.value;
+if(q.note){d.notes=d.notes||{};(d.notes[q.note]=d.notes[q.note]||{})[q.f]=t.value}
+if(q.sg){const w=q.sg;sg(w)[q.f]=t.value;document.querySelectorAll(".sg-"+w).forEach(x=>x.innerHTML=mark(w));document.querySelectorAll(".dt-"+w).forEach(x=>x.textContent=sg(w).date||"________")}
+if(q.name)d.pupils[q.name]=t.value;
+if(q.k){const max=F[q.k][1];if(t.value!==""&&(+t.value>max||+t.value<0))t.value=Math.min(max,Math.max(0,+t.value));const a=[...get(+q.p,sub)];a[q.k]=t.value;d.s[q.p+"-"+sub]=a;const n=total(+q.p,sub);document.getElementById("t"+q.p).textContent=n;document.getElementById("g"+q.p).textContent=grade(n)}
+if(t.id=="sub"){sub=+t.value;draw();return}
+if(t.id!="bk")save()});
+document.addEventListener("change",e=>{const t=e.target;if(!(t.id=="logo"||t.dataset.up)||!t.files[0])return;const u=URL.createObjectURL(t.files[0]),m=new Image();m.onload=()=>{const k=Math.min(1,200/Math.max(m.width,m.height)),c=document.createElement("canvas");c.width=m.width*k;c.height=m.height*k;c.getContext("2d").drawImage(m,0,0,c.width,c.height);const url=c.toDataURL("image/png");if(t.dataset.up)sg(t.dataset.up).img=url;else d.logo=url;save();if(t.dataset.up)draw();URL.revokeObjectURL(u)};m.src=u});
+async function login(k){const m=t=>document.getElementById("lm").textContent=t,e=document.getElementById("em").value.trim(),p=document.getElementById("pw").value;
+if(!e||(k!="forgot"&&!p))return m("Type your email and password.");m("Please wait…");
+try{if(k=="forgot"){await sendPasswordResetEmail(auth,e);return m("If that email has an account, a reset link is on its way.")}
+await(k=="new"?createUserWithEmailAndPassword:signInWithEmailAndPassword)(auth,e,p)}
+catch(x){m({"auth/email-already-in-use":"That email already has an account. Tap Sign in.","auth/weak-password":"Use at least 6 characters.","auth/invalid-credential":"Wrong email or password.","auth/invalid-email":"Check the email address.","auth/network-request-failed":"No internet connection.","auth/operation-not-allowed":"Email sign-in is not switched on in Firebase."}[x.code]||"Could not sign in: "+x.code)}}
+onAuthStateChanged(auth,async u=>{uid=null;d=blank();tab="Pupils";nav.innerHTML="";out.hidden=true;say("");
+if(!u){v.innerHTML=`<label>Email<input id="em" type="email" autocomplete="email"></label><label>Password<input id="pw" type="password"></label><p><button id="in">Sign in</button> <button id="new">Create account</button> <button id="forgot">Forgot password</button></p><p id="lm" role="status"></p>`;return}
+v.innerHTML="<p>Opening your records…</p>";out.hidden=false;
+try{const s=await getDoc(doc(db,"teachers",u.uid));if(s.exists())d=fix(JSON.parse(s.data().data));uid=u.uid;draw()}
+catch(x){v.innerHTML="<p>Your records could not be opened. Check your internet and reload the page.</p>"}});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script></body></html>
